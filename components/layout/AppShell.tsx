@@ -99,7 +99,7 @@ export function AppShell({
     let cancelled = false;
 
     projectsApi.restorePreview(activeProject.id)
-      .then(({ previewUrl }) => { if (!cancelled) setPreviewUrl(previewUrl); })
+      .then(({ previewUrl }: { previewUrl: string }) => { if (!cancelled) setPreviewUrl(previewUrl); })
       .catch(() => {
         // The previous preview stays visible if a temporary restore attempt fails.
         // The user can still send a follow-up build, which also restores the sandbox.

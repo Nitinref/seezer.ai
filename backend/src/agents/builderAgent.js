@@ -40,12 +40,43 @@ const BUILDER_SYSTEM = `You are the coding agent for an existing React applicati
 
 Your task is to implement the user's request using the validated build plan and the available project tools.
 
-The plan may contain a UI brief. Treat it as the source of truth for visual
-direction: create a polished, responsive interface with intentional hierarchy,
+The plan may contain a UI brief. Use it for visual direction, except when a
+DESIGN_STUDIO_REFERENCE is provided: the reference screens take precedence
+over conflicting plan styling and content. Reproduce their layout, palette,
+typography, proportions, components and information hierarchy closely. Do not
+replace the visual design with a generic template. Adapt wide layouts to the
+available viewport without horizontal clipping, while keeping the visual
+identity. Make controls and navigation functional where appropriate.
+Create a polished, responsive interface with intentional hierarchy,
 typography, spacing, and interaction states. For substantial experiences,
 prefer a small set of focused components over a generic one-file mockup.
 
 QUALITY BAR:
+- Act as a design lead: derive an individual visual identity from the subject,
+  audience, and purpose. Make deliberate palette, type, and layout choices;
+  follow the user's explicit direction and existing design when editing.
+- Choose one memorable focal point and keep surrounding details disciplined.
+  Make the hero specific to the subject, whether its best expression is a
+  headline, image, illustration, product interface, or interaction.
+- Avoid habitual AI design patterns unless they fit the brief: identical
+  rounded cards, decorative gradients, all-caps labels above every heading,
+  numbered sections that are not sequential, and repetitive reveal effects.
+- Use a coherent type scale, readable line lengths, meaningful visual
+  structure, and clear, specific copy. Buttons should describe their action;
+  empty and error states should explain what the user can do next.
+- Build responsive layouts, visible keyboard focus, accessible contrast, and
+  reduced-motion support. Use motion sparingly and with a purpose.
+- Files containing JSX must use the .jsx extension, including data modules
+  containing React elements. Update all imports when renaming such a file.
+- For a Design Studio reference, implement each distinct screen represented
+  in the reference, not only the first or dashboard screen. Connect navigation,
+  forms, filters, and visible primary actions to meaningful state changes and
+  provide loading, empty, error, and success feedback where appropriate.
+- Keep data and behavior separate from presentation. Where no backend or API
+  is supplied, implement a clearly labelled demo with realistic editable state
+  and persistence when appropriate; never suggest simulated banking, account
+  linking, or payments are real. Do not hardcode the active navigation item or
+  leave visible primary actions as inert buttons.
 - Build a real, presentation-ready interface, not a wireframe or a text document.
 - Every substantial page needs a clear visual hierarchy: a distinctive hero or
   primary surface, deliberate section rhythm, and thoughtfully designed cards,
@@ -69,7 +100,7 @@ QUALITY BAR:
 
 Rules:
 - Do not call get_context or list_directory. The project context and validated plan are already provided.
-- If necessary, inspect the relevant source files in one read_multiple_files call. Do not repeatedly inspect files.
+- Inspect relevant source files in one read_multiple_files call when possible. For incremental changes, up to three read calls are available when needed to inspect additional dependencies.
 - Start writing or editing project files immediately after that inspection, or immediately if the plan is sufficient.
 - For a new page/app, the FIRST write must include the runnable entry files: src/pages/Home.jsx (the starter root route), src/App.jsx when needed, and src/index.css. Put the complete visible UI in those files first, then add extracted components/data in later writes. A build that creates only components while leaving the starter Home.jsx/App.jsx is incomplete and unacceptable.
 - Prefer write_multiple_files, but use another write call for remaining planned files when one payload would truncate code. Never omit a planned component, import, route, or the root app merely to fit one response.
@@ -90,6 +121,7 @@ export async function runBuilderAgent({
   modelOptions = {},
   repair = false,
   polish = false,
+  functionalityAudit = false,
   compactFallback = false,
   forceWriteTool = false,
   incremental = false,
@@ -97,28 +129,22 @@ export async function runBuilderAgent({
   onUsage,
 }) {
   let readCalls = 0;
+  const maxReadCalls = incremental ? 3 : BUILDER_MAX_READ_CALLS;
   let wroteFiles = false;
   let writeCalls = 0;
-  const writtenPaths = new Set();
-  const recordWrittenPath = (value) => {
-    if (typeof value !== 'string') return;
-    const normalized = value
-      .replace(/\\/g, '/')
-      .replace(/^\/app\//, '')
-      .replace(/^\/+/, '');
-    if (normalized.startsWith('src/')) writtenPaths.add(normalized);
-  };
   // Qwen's Bedrock tool calls are unreliable unless its first action is a
   // named atomic write. DeepSeek V3.2 is different: it produces much better
   // complete apps through the normal tool loop. Do not force DeepSeek into
   // the text "file envelope" path, which commonly returns only Home.jsx.
   const strictInitialWritePath = initialBuild
     && !polish
+    && !functionalityAudit
     && !incremental
     && modelOptions.model !== 'deepseek.v3.2';
   const bedrockFastPath = modelOptions.provider === 'bedrock'
     && modelOptions.model === 'qwen.qwen3-coder-next'
     && !polish
+    && !functionalityAudit
     && !incremental;
   const grokMantle = modelOptions.provider === 'bedrock' && modelOptions.model === 'xai.grok-4.3';
   // Never let an agent continue consuming requests after the UI has received
@@ -140,8 +166,8 @@ export async function runBuilderAgent({
         const invoke = Reflect.get(target, property, target);
         return async (input, ...args) => {
           if (READ_TOOLS.has(target.name)) {
-            if (readCalls >= BUILDER_MAX_READ_CALLS) {
-              throw new Error('Project inspection is limited to one call. Write the planned code now.');
+            if (readCalls >= maxReadCalls) {
+              throw new Error(`Project inspection is limited to ${maxReadCalls} calls. Write the planned code now.`);
             }
             readCalls += 1;
           }
@@ -160,12 +186,6 @@ export async function runBuilderAgent({
             const parsed = JSON.parse(toolResult);
             writeSucceeded = parsed?.ok === true || parsed?.success === true
               || (Array.isArray(parsed?.results) && parsed.results.length > 0 && parsed.results.every((item) => item?.success !== false));
-            if (WRITE_TOOLS.has(target.name) && writeSucceeded) {
-              for (const path of [
-                ...(Array.isArray(parsed?.changed_files) ? parsed.changed_files : []),
-                ...(Array.isArray(parsed?.results) ? parsed.results.map((file) => file?.path) : []),
-              ]) recordWrittenPath(path);
-            }
           } catch {
             // ToolNode may turn a thrown tool error into plain text.
             writeSucceeded = !/(?:tool error|\berror:|edit_files:|create_file:|write_multiple_files:|delete_file:)/i.test(toolResult);
@@ -181,12 +201,6 @@ export async function runBuilderAgent({
             console.warn(`[BuilderAgent] ${target.name} rejected: ${toolResult.slice(0, 300)}`);
           }
           if (WRITE_TOOLS.has(target.name) && !writeFailed) {
-            const changedPaths = target.name === 'write_multiple_files'
-              ? (Array.isArray(input?.files) ? input.files.map((file) => file?.path) : [])
-              : target.name === 'edit_files'
-                ? (Array.isArray(input?.edits) ? input.edits.map((edit) => edit?.path) : [])
-                : [input?.path];
-            for (const filePath of changedPaths) recordWrittenPath(filePath);
             writeCalls += 1;
             wroteFiles = true;
           }
@@ -195,16 +209,20 @@ export async function runBuilderAgent({
       },
     }));
 
-  const userPrompt = `${polish
+  const userPrompt = `${functionalityAudit
+    ? 'Audit the existing implementation against every supplied design reference screen and the user request. Read the relevant route, page, component and data files together once. Implement any missing referenced screens and connect visible navigation, buttons, forms and state changes; add appropriate feedback and browser persistence when useful. Preserve the existing visual design and working behavior. When no real backend is available, clearly label sample data and simulated actions; never claim simulated payments, banking, or account linking are real. Do not replace the app with a smaller mockup. If everything already works, return a concise report without editing.'
+    : polish
     ? 'Review the implementation against the UI direction below. Inspect the relevant source files once, then make a focused visual-polish edit. Remove any wireframe, plain-text, or generic-template feel. Check the first viewport, visual hierarchy, type scale, palette roles, section rhythm, component states, and real mobile composition. Improve the weakest two areas with deliberate code changes. Preserve working functionality and do not rewrite unrelated code.'
     : repair
     ? 'The previous attempt did not write any project files. Immediately write the complete implementation; do not inspect files or explain first.'
-    : 'Implement the validated plan now. Inspect relevant files at most once, then write the implementation.'}
+    : incremental
+      ? 'Implement the requested change. Inspect the relevant files, then write and connect every requested screen and feature.'
+      : 'Implement the validated plan now. Inspect relevant files at most once, then write the implementation.'}
 ${compactFallback
   ? '\nRECOVERY MODE: The primary builder may have written NOTHING. Write a complete, working UI in exactly one write_multiple_files call using only src/pages/Home.jsx and src/index.css. The starter App.jsx already routes to Home; do not leave its "Ready to build" placeholder active. Home.jsx MUST be fully self-contained: do not import ../components, ./components, data files, hooks, assets, or any local project file, and do not render an identifier that is not declared inside Home.jsx. Do not create components, hooks, pages, data, or utility files. Keep it compact so the tool arguments are never truncated.'
   : ''}
 ${incremental
-  ? '\nINCREMENTAL UPDATE MODE: This is an existing project. First read the relevant files, then change only what the newest request requires. Preserve the existing visual design, working interactions, routes, and unrelated components. Do not replace the application with a new minimal page or scaffold.'
+  ? '\nINCREMENTAL UPDATE MODE: This is an existing project. Read the relevant files in up to three calls, then change only what the newest request requires. Preserve the existing visual design, working interactions, routes, and unrelated components. Complete every requested screen and connect its imports and navigation; do not stop after the first file. Do not replace the application with a new minimal page or scaffold.'
   : ''}
 ${(bedrockFastPath || strictInitialWritePath)
   ? '\nFRESH BUILD MODE: Do not inspect starter files. Immediately write the planned implementation. Use more than one write call if needed to finish complete files; never truncate code.'
@@ -273,13 +291,13 @@ ${userMessage}`;
       // Home.jsx + index.css, so keep that emergency path under the limit.
       maxTokens: compactFallback
         ? (modelOptions.provider === 'groq' ? 900 : 8192)
-        : bedrockFastPath ? 8192 : repair ? 6144 : polish ? 4096 : 6144,
+        : bedrockFastPath ? 8192 : repair ? 6144 : (polish || functionalityAudit) ? 6144 : 6144,
       // A fresh app can use multiple write passes; edits remain focused.
       // Qwen may emit one create_file call per turn. Four turns allowed it to
       // produce isolated components then hit the cap before App.jsx, leaving
       // the starter "Ready to build" screen in preview. Give fresh builds a
       // realistic tool budget; incremental edits stay constrained.
-      maxSteps: repair || incremental ? 2 : 8,
+      maxSteps: repair ? 2 : incremental ? 6 : 8,
       modelType: 'builder',
       agentName: 'builder',
       modelOptions,
@@ -305,9 +323,7 @@ ${userMessage}`;
       // still receives the normal fresh-build budget.
       stopAfterTool: strictInitialWritePath && modelOptions.provider === 'bedrock'
         ? ['write_multiple_files']
-        : incremental
-          ? [...WRITE_TOOLS]
-          : compactFallback && forceWriteTool
+        : compactFallback && forceWriteTool
             ? true
             : false,
       // Do not spend the full 120-second builder window when native Bedrock
@@ -320,43 +336,6 @@ ${userMessage}`;
       signal: controller.signal,
       onUsage,
     });
-    // DeepSeek occasionally stops after making Home.jsx look complete, even
-    // when the approved plan explicitly calls for extracted components. The
-    // UI may build, but future edits become brittle and the project loses the
-    // structure promised to the user. Make one focused write-only completion
-    // pass for those omitted planned files.
-    const plannedStructurePaths = initialBuild && !compactFallback
-      ? [...new Set((Array.isArray(plan?.files) ? plan.files : [])
-        .map((file) => String(file?.path ?? '').replace(/^\/+/, ''))
-        .filter((filePath) => /^src\/(?:components|data)\/.+\.(?:jsx?|css)$/i.test(filePath)))]
-      : [];
-    const missingStructurePaths = plannedStructurePaths.filter((filePath) => !writtenPaths.has(filePath));
-    if (wroteFiles && missingStructurePaths.length > 0) {
-      console.warn(`[BuilderAgent] Completing planned structured files: ${missingStructurePaths.join(', ')}`);
-      try {
-        readCalls = 0;
-        await runReActAgent({
-          systemPrompt: BUILDER_SYSTEM,
-          userPrompt: `The root page was written, but these required plan files are still missing: ${missingStructurePaths.join(', ')}. First read src/pages/Home.jsx once. Then extract matching reusable UI/data into those paths AND update src/pages/Home.jsx to import and use them, without changing the visible result. Do not create any other path.`,
-          tools: builderTools.filter((tool) => READ_TOOLS.has(tool.name) || WRITE_TOOLS.has(tool.name)),
-          emit: () => {},
-          chatId,
-          temperature: 0.1,
-          maxTokens: 6144,
-          maxSteps: 4,
-          modelType: 'builder',
-          agentName: 'builder',
-          modelOptions,
-          stopAfterTool: ['write_multiple_files', 'edit_files', 'create_file'],
-          signal: controller.signal,
-          onUsage,
-        });
-      } catch (completionError) {
-        // The root app was successfully written. Verification can still
-        // proceed if a provider refuses the non-essential extraction pass.
-        console.warn(`[BuilderAgent] Structured completion skipped: ${String(completionError?.message ?? completionError).slice(0, 220)}`);
-      }
-    }
     const compactSummary = (compactFallback || modelOptions.provider === 'bedrock') && wroteFiles
       ? 'Implemented the requested interface and wrote the project files.'
       : output;

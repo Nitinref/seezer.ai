@@ -9,7 +9,7 @@ import { PLANNER_SYSTEM } from '../prompts/prompts.js';
 const COMPACT_GROQ_PLANNER_SYSTEM = `You are a React architect. Return ONLY one valid raw JSON object; no markdown.
 Use exactly this shape:
 {"summary":"","approach":"","homeComponent":"src/pages/Home.jsx","files":[{"path":"src/pages/Home.jsx","action":"update","description":""}],"newPages":[],"packages":[],"steps":[],"ui":{"visualDirection":"","palette":[],"typography":"","sections":[],"interactions":[],"responsiveNotes":""}}
-Rules: files max 6, steps max 4, sections max 5, interactions max 4, palette max 4. For any multi-section UI, include Home.jsx plus at least two focused files under src/components/ or src/data/. Keep every string under 90 characters. Use only installed packages. Start with { and end with }.`;
+Rules: files max 6, steps max 4, sections max 5, interactions max 4, palette max 4. For any multi-section UI, include Home.jsx plus at least two focused files under src/components/ or src/data/. Derive a distinctive hero, palette, type and layout from the subject and audience; avoid generic repeated cards and decorative labels. Follow explicit user direction. Keep every string under 90 characters. Use only installed packages. Start with { and end with }.`;
 
 function extractJSON(text) {
   if (typeof text !== 'string') return text;

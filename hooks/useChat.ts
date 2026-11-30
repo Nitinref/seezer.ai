@@ -24,6 +24,7 @@ export function useChat(chatId: string | null) {
   } = useAppStore();
   const wsRef = useRef<ForgeWebSocket | null>(null);
   const activeJobIdRef = useRef<string | null>(null);
+  const latestSyncedToolEventRef = useRef(0);
 
   const latestChatQuery = useQuery({
     queryKey: ["project-chat", activeProject?.id],
@@ -58,12 +59,25 @@ export function useChat(chatId: string | null) {
   useEffect(() => {
     if (!pipelineEventsQuery.data) return;
     setPipelineEvents(pipelineEventsQuery.data);
+    // When the WebSocket is temporarily unavailable, the polling fallback
+    // still receives persisted tool frames. Refresh the code queries after a
+    // newly observed write so the Code tab updates before the preview exists.
+    const latestToolEvent = pipelineEventsQuery.data
+      .filter((event) => event.type === "pipeline_update" && event.stage === "tool")
+      .at(-1);
+    if (latestToolEvent && latestToolEvent.ts > latestSyncedToolEventRef.current) {
+      latestSyncedToolEventRef.current = latestToolEvent.ts;
+      if (activeProject?.id) {
+        qc.invalidateQueries({ queryKey: ["project-files", activeProject.id] });
+        qc.invalidateQueries({ queryKey: ["file-content", activeProject.id] });
+      }
+    }
     const latest = pipelineEventsQuery.data.at(-1);
     if (latest?.type === "pipeline_update" && ["done", "error"].includes(latest.stage ?? "")) {
       setIsBuilding(false);
       setActiveJobId(null);
     }
-  }, [pipelineEventsQuery.data, setActiveJobId, setIsBuilding, setPipelineEvents]);
+  }, [activeProject?.id, pipelineEventsQuery.data, qc, setActiveJobId, setIsBuilding, setPipelineEvents]);
 
   // Hot reloads, a backend restart, or a dropped WebSocket can leave a build
   // spinner in the Zustand store after BullMQ has already removed the job.

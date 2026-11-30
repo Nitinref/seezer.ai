@@ -62,7 +62,7 @@ export async function chargeUsage({ userId, jobId, agent, provider, model, usage
       data: { userId, jobId: String(jobId), agent, provider, model: model || null, inputTokens: input, outputTokens: output, amountUsd: -chargedUsd },
     });
     return { chargedUsd, balanceUsd: nextBalance, exhausted: nextBalance <= 0 };
-  });
+  }, { maxWait: 15000, timeout: 15000 });
 }
 
 // Model responses can arrive several times during one build. Write their

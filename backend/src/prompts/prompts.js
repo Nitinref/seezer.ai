@@ -461,6 +461,8 @@ RULES:
 - newPages should include every route page required by the request, even when the user did not use the exact words "multiple pages".
 - packages only if not in default stack
 - ui is a concrete visual-production brief, not a list of generic adjectives. visualDirection must name the composition and mood (for example, "editorial split-screen product launch"), palette must name 3-5 semantic colours, typography must specify display/body treatment, and sections must list visually distinct blocks in order.
+- Act as a design lead: derive a specific visual identity from the subject, audience, and purpose. Choose one memorable focal point and keep surrounding elements disciplined. Select type, colours, hero treatment, and layout for this brief rather than a familiar template. Follow explicit user direction.
+- Avoid gratuitous numbered markers, all-caps labels, decorative gradients, repeated identical cards, and repeated reveal animations unless they suit the content. Use clear, specific copy and plan accessible, responsive interaction states.
 - For a substantial website, the ui brief must describe: the hero composition, a recurring surface/card treatment, spacing rhythm, and one distinctive visual device (such as a soft mesh, image-led composition, asymmetric grid, subtle texture, or restrained motion). Do not use a visual device that the user did not request when it harms readability.
 - Plan interfaces that look intentionally art-directed: avoid a single vertical stack of text, identical cards everywhere, raw bullet lists, and generic gradient-blob SaaS layouts.
 - Do not choose a terminal, dark dashboard, or glassmorphism style by default. Use those styles only when the request or product context supports them.

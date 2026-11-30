@@ -14,6 +14,7 @@ import { attachWebSocket } from './ws/handler.js';
 import authRouter   from './routes/auth.js';
 import chatRouter    from './routes/chats.js';
 import projectRouter      from './routes/projects.js';
+import designRouter from './routes/design.js';
 import './workers/buildWorker.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -63,6 +64,7 @@ app.use('/auth',     authRouter);
 app.use('/chat',     chatRouter);    
 app.use('/chats',    chatRouter);      
 app.use('/projects', projectRouter);
+app.use('/design', designRouter);
 
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));

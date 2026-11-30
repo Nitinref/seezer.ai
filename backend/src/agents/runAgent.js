@@ -46,7 +46,7 @@ function compactMessages(messages) {
     return true;
   }).map((message, index) => {
     const content = sanitizeContent(message.content);
-    const limit = index === 0 ? 14_000 : 8_000;
+    const limit = index === 0 ? 14_000 : (index === 1 && typeof content === 'string' && content.includes('DESIGN_STUDIO_REFERENCE') ? 120_000 : 8_000);
     return {
       ...message,
       content: typeof content === "string" ? content.slice(0, limit) : content,

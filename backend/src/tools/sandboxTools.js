@@ -1,6 +1,8 @@
 import { Sandbox } from 'e2b';
+import { posix } from 'node:path';
 import { z } from 'zod';
 import prisma from '../db/index.js';
+import { normalizeGeneratedFile } from '../utils/normalizeGeneratedFile.js';
 
 // ── Sandbox registry: projectId → Sandbox instance ────────────────────────
 const sandboxRegistry = new Map();
@@ -186,6 +188,7 @@ export function makeSandboxTools(projectId) {
       execute: async ({ path, content }) => {
         const sb = await getSb();
         const p  = abs(path);
+        content = normalizeGeneratedFile(p, content);
         let before = '';
         try { before = await sb.files.read(p); } catch {}
         await sb.files.write(p, content);
@@ -291,12 +294,21 @@ export function makeSandboxTools(projectId) {
       execute: async ({ files }) => {
         const sb      = await getSb();
         const results = [];
+        // Validate the whole request before any write. A model can send the
+        // same file twice, which otherwise silently overwrites the first one.
+        const seen = new Set();
+        for (const file of files) {
+          const normalizedPath = posix.normalize(abs(file.path).replace(/\\/g, '/'));
+          if (seen.has(normalizedPath)) throw new Error(`write_multiple_files: duplicate path ${normalizedPath}; no files were written`);
+          seen.add(normalizedPath);
+        }
         for (const { path, content } of files) {
           const p = abs(path);
+          const normalized = normalizeGeneratedFile(p, content);
           let before = '';
           try { before = await sb.files.read(p); } catch {}
-          await sb.files.write(p, content);
-          const stats = lineDiff(before, content);
+          await sb.files.write(p, normalized);
+          const stats = lineDiff(before, normalized);
           results.push({ path: p, success: true, additions: stats.additions, deletions: stats.deletions });
         }
         return JSON.stringify({ results, additions: results.reduce((sum, item) => sum + item.additions, 0), deletions: results.reduce((sum, item) => sum + item.deletions, 0) });

@@ -12,7 +12,7 @@ router.use(authenticate);
 router.get('/', async (req, res) => {
   try {
     const projects = await prisma.project.findMany({
-      where: { userId: req.user.id },
+      where: { userId: req.user.id, status: { not: 'design' } },
       orderBy: { createdAt: 'desc' },
     });
     return res.json({ projects });

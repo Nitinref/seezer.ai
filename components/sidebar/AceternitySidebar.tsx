@@ -11,6 +11,7 @@ import {
   LogOut,
   MessageCirclePlus,
   Moon,
+  Palette,
   Settings,
   Sun,
   Folder,
@@ -107,6 +108,11 @@ export default function AceternitySidebar({ onNewProject }: { onNewProject?: () 
       label: "Projects",
       href: "#",
       icon: <LayoutGrid className="h-5 w-5 shrink-0 text-white/75" />,
+    },
+    {
+      label: "Design Studio",
+      href: "/design",
+      icon: <Palette className="h-5 w-5 shrink-0 text-white/75" />,
     },
     {
       label: "Skills",

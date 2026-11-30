@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
   ArrowUpRight,
@@ -23,6 +23,8 @@ import AceternitySidebar from "@/components/sidebar/AceternitySidebar";
 import { SizzerLogo } from "@/components/brand/SizzerLogo";
 import { PromptModelSelector } from "@/components/chat/PromptModelSelector";
 import type { Project } from "@/types";
+import { projectsApi } from "@/lib/api";
+import toast from "react-hot-toast";
 
 function projectNameFromPrompt(prompt: string) {
   const cleaned = prompt
@@ -196,6 +198,19 @@ export default function DashboardPage() {
   const [initialPrompt, setInitialPrompt] = useState<string>();
   const { createMutation } = useProjects();
   const { setActiveProject } = useAppStore();
+  const handoffStarted = useRef(false);
+
+  useEffect(() => {
+    const id = sessionStorage.getItem("sizzer.designHandoff");
+    if (!id || handoffStarted.current) return;
+    handoffStarted.current = true;
+    projectsApi.get(id).then((project) => {
+      setActiveProject(project);
+      setInitialPrompt("Build a working application matching my Design Studio screens. Recreate the layout, visual style and content from the attached design reference, and connect the relevant interactions.");
+      setWorkspace(true);
+      sessionStorage.removeItem("sizzer.designHandoff");
+    }).catch(() => { handoffStarted.current = false; toast.error("Could not open the coding project. Refresh to retry."); });
+  }, [setActiveProject]);
 
   async function startBuilding(prompt: string) {
     const project = await createMutation.mutateAsync({

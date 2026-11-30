@@ -11,6 +11,7 @@ import { AgentTerminal, RunFileSummary } from "./AgentTerminal";
 import { BorderBeam } from "border-beam";
 import { useProjectFiles } from "@/hooks/useProjects";
 import { PromptModelSelector } from "./PromptModelSelector";
+import { DesignReference } from "./DesignReference";
 
 const STARTER_FILE_SUGGESTIONS = [
   "src/App.jsx",
@@ -227,6 +228,7 @@ export function ChatPanel({ initialPrompt }: { initialPrompt?: string }) {
       </div>
 
       {/* Input area */}
+      <DesignReference key={activeProject?.id ?? 'no-project'} projectId={activeProject?.id ?? null} />
       <div className="relative overflow-visible border-t border-white/[0.07] bg-[#1b1c1e] px-5 pb-5 pt-4 shrink-0">
         {mentionOpen && <div role="listbox" aria-label="Project files" className="absolute bottom-full left-5 right-5 z-50 mb-2 overflow-hidden rounded-2xl border border-white/10 bg-[#111214] p-2 shadow-2xl">
           <p className="px-3 pb-2 pt-1 text-[11px] font-medium text-white/40">Reference a project file</p>

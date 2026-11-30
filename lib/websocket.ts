@@ -30,7 +30,7 @@ export class ForgeWebSocket {
 
   connect() {
     this.shouldReconnect = true;
-    const url = `${WS_URL}/ws/${this.chatId}?token=${this.token}`;
+    const url = `${WS_URL}/ws/${this.chatId}?token=${encodeURIComponent(this.token)}`;
     this.ws = new WebSocket(url);
 
     this.ws.onopen = () => {

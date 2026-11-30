@@ -36,7 +36,10 @@ export function attachWebSocket(httpServer) {
     let user;
     try {
       user = verifyToken(token);
-    } catch {
+    } catch (error) {
+      // Do not log the token itself. Origin and the verification reason make
+      // Vercel/WS deployment problems diagnosable without exposing credentials.
+      console.warn(`[WS] Upgrade rejected — chatId=${chatId} origin=${req.headers.origin ?? 'none'} reason=${error?.message ?? 'invalid token'}`);
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
       socket.destroy();
       return;
